@@ -1,3 +1,4 @@
+
 name: Build EXAMprep Android APK
 
 on:
@@ -22,10 +23,15 @@ jobs:
           java-version: "21"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
 
-      - name: Accept Android SDK licenses
-        run: yes | sdkmanager --licenses >/dev/null 2>&1 || true
+      - name: Verify Android SDK
+        run: |
+          set -euo pipefail
+          sdkmanager --version
+          adb version
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -37,12 +43,10 @@ jobs:
           set -euo pipefail
           if [ -f "debug.keystore.base64" ]; then
             tr -d '\r\n' < debug.keystore.base64 | base64 --decode > debug.keystore
-            echo "Debug keystore restored from repository keystore file."
           elif [ -n "${DEBUG_KEYSTORE_BASE64:-}" ]; then
             printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > debug.keystore
-            echo "Debug keystore restored from GitHub Actions secret."
           else
-            echo "No debug keystore found; generating fallback debug keystore."
+            echo "Generating fallback debug keystore."
             keytool -genkey -v \
               -keystore debug.keystore \
               -storepass android \
@@ -53,7 +57,7 @@ jobs:
               -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
           fi
-          test -s "debug.keystore"
+          test -s debug.keystore
 
       - name: Verify Firebase configuration
         env:
@@ -62,18 +66,17 @@ jobs:
           set -euo pipefail
           if [ ! -f "app/google-services.json" ] && [ -n "${GOOGLE_SERVICES_JSON_BASE64:-}" ]; then
             printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n' | base64 --decode > app/google-services.json
-            echo "Firebase configuration restored from GitHub Actions secret."
           fi
-          test -s "app/google-services.json" || { echo "Missing app/google-services.json"; exit 1; }
-          test -s "app/src/main/res/values/firebase_applet_config.xml" || { echo "Missing firebase_applet_config.xml"; exit 1; }
+          test -s app/google-services.json || { echo "Missing app/google-services.json"; exit 1; }
+          test -s app/src/main/res/values/firebase_applet_config.xml || { echo "Missing firebase_applet_config.xml"; exit 1; }
           echo "Firebase configuration verified."
 
       - name: Verify Gradle wrapper
         run: |
           set -euo pipefail
           chmod +x ./gradlew
-          test -s "gradle/wrapper/gradle-wrapper.jar"
-          test -s "gradle/wrapper/gradle-wrapper.properties"
+          test -s gradle/wrapper/gradle-wrapper.jar
+          test -s gradle/wrapper/gradle-wrapper.properties
           ./gradlew --version
 
       - name: Build Debug APK
@@ -83,9 +86,9 @@ jobs:
         run: |
           set -euo pipefail
           APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$APK_PATH" || { echo "Debug APK not found at $APK_PATH"; exit 1; }
+          test -s "$APK_PATH" || { echo "Debug APK not found"; exit 1; }
           mkdir -p apk-artifact
-          cp "$APK_PATH" "apk-artifact/EXAMprep-debug.apk"
+          cp "$APK_PATH" apk-artifact/EXAMprep-debug.apk
           ls -lh apk-artifact/EXAMprep-debug.apk
 
       - name: Upload EXAMprep Debug APK Artifact
@@ -95,3 +98,4 @@ jobs:
           path: apk-artifact/EXAMprep-debug.apk
           if-no-files-found: error
           retention-days: 30
+          
